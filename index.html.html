@@ -1,0 +1,1604 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Peta Jalan TMII</title>
+<meta name="description" content="Peta jalan kaki Taman Mini Indonesia Indah: cari tempat, lihat jarak dari posisi saya, rute terpendek, dan tur keliling.">
+<meta name="theme-color" content="#ad1457">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Peta TMII">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>[hidden]{display:none!important}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Peta Jalan TMII. Tata letak: peta di kiri, panel kerja (Jelajah / Rute / Tur / Teori) di kanan. Di HP ditumpuk. */
+:root {
+  --bg: #fff7fa; --panel: #fde8f1; --raised: #ffffff;
+  --text: #2e1020; --muted: #86506a; --border: #efc0d4;
+  --accent: #c2185b; --on-accent: #ffffff;
+  --head-bg: #ad1457; --head-text: #ffffff; --head-sub: rgba(255, 255, 255, .82);
+  --good: #1a7f37; --bad: #bc4c00;
+  /* warna di peta */
+  --map-bg: #f7e9ef; --map-grid: #ecd9e2; --map-frame: #c7a0b4;
+  --road-fill: #ffffff; --road-edge: #b98fa5; --road-edge-main: #8f5a74; --trail: #a77a91;
+  --lake: #c3d9e6; --lake-line: #8db3c8; --island: #dfd9bd; --island-line: #9d9672; --lake-text: #4b6f82;
+  --lbl: #2e1020; --lbl-halo: #f7e9ef; --node-edge: #2e1020;
+  --route: #0891b2; --route-casing: #ffffff; --on-route: #ffffff; --mst: #2e1020;
+  --me: #c2185b; --me-ring: rgba(194, 24, 91, .22);
+  --sans: "Roboto", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #1d0c14; --panel: #2a1220; --raised: #331828;
+  --text: #fbe8f0; --muted: #c99bb2; --border: #5a2a41;
+  --accent: #e6397d; --on-accent: #ffffff;
+  --head-bg: #8e1043; --head-text: #ffffff; --head-sub: rgba(255, 255, 255, .8);
+  --good: #3fb950; --bad: #f0883e;
+  --map-bg: #1f0e17; --map-grid: #2a1621; --map-frame: #5e3248;
+  --road-fill: #43283a; --road-edge: #170a10; --road-edge-main: #7a4a64; --trail: #9a6a84;
+  --lake: #1d3140; --lake-line: #2f5a72; --island: #3d3a2e; --island-line: #5e5b42; --lake-text: #8fb3c6;
+  --lbl: #fbe8f0; --lbl-halo: #1f0e17; --node-edge: #1d0c14;
+  --route: #22d3ee; --route-casing: #1d0c14; --on-route: #05303a; --mst: #fbe8f0;
+  --me: #f0629b; --me-ring: rgba(240, 98, 155, .28);
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #1d0c14; --panel: #2a1220; --raised: #331828;
+  --text: #fbe8f0; --muted: #c99bb2; --border: #5a2a41;
+  --accent: #e6397d; --on-accent: #ffffff;
+  --head-bg: #8e1043; --head-text: #ffffff; --head-sub: rgba(255, 255, 255, .8);
+  --good: #3fb950; --bad: #f0883e;
+  --map-bg: #1f0e17; --map-grid: #2a1621; --map-frame: #5e3248;
+  --road-fill: #43283a; --road-edge: #170a10; --road-edge-main: #7a4a64; --trail: #9a6a84;
+  --lake: #1d3140; --lake-line: #2f5a72; --island: #3d3a2e; --island-line: #5e5b42; --lake-text: #8fb3c6;
+  --lbl: #fbe8f0; --lbl-halo: #1f0e17; --node-edge: #1d0c14;
+  --route: #22d3ee; --route-casing: #1d0c14; --on-route: #05303a; --mst: #fbe8f0;
+  --me: #f0629b; --me-ring: rgba(240, 98, 155, .28);
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 var(--sans);
+  display: flex; flex-direction: column;
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+b { font-weight: 600; }
+
+/* ---------- header ---------- */
+.top {
+  display: flex; gap: 16px 28px; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  padding: 10px var(--gutter-r) 10px var(--gutter-l);
+  background: var(--head-bg); color: var(--head-text);
+}
+.brand h1 { margin: 0; font-size: 17px; font-weight: 650; }
+.brand p { margin: 0; color: var(--head-sub); font-size: 13px; }
+.me-box { display: grid; gap: 2px; min-width: 0; }
+.me-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.me-row label { font-weight: 600; font-size: 13px; }
+.me-row select { width: 240px; max-width: 100%; }
+.hint { margin: 0; font-size: 12.5px; color: var(--muted); min-height: 1.3em; }
+.top .hint { color: var(--head-sub); }
+
+/* ---------- form ---------- */
+select, input[type="search"] {
+  width: 100%; padding: 6px 8px; font: inherit; color: var(--text);
+  background: var(--raised); border: 1px solid var(--border); border-radius: 6px;
+}
+select:focus-visible, input:focus-visible, button:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.btn {
+  font: 500 13px var(--sans); padding: 6px 12px; cursor: pointer;
+  background: var(--accent); color: var(--on-accent); border: 1px solid transparent; border-radius: 6px;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn.small { padding: 4px 10px; font-size: 12.5px; }
+.btn.ghost { background: var(--raised); color: var(--text); border-color: var(--border); }
+.btn.ghost:hover { background: var(--panel); filter: none; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+.linklike { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; padding: 0 0 0 6px; }
+
+/* ---------- layout ---------- */
+.layout { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; overflow: hidden; }
+.mapwrap { position: relative; background: var(--map-bg); border-right: 1px solid var(--border); min-height: 480px; overflow: hidden; }
+#map { width: 100%; height: 100%; display: block; touch-action: auto; user-select: none; }
+.panel { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+
+/* ---------- peta (SVG) ---------- */
+.m-bg { fill: var(--map-bg); }
+.m-grid { stroke: var(--map-grid); stroke-width: 1; }
+.m-frame { fill: none; stroke: var(--map-frame); stroke-width: 2; }
+.m-lake { fill: var(--lake); stroke: var(--lake-line); stroke-width: 3; }
+.m-island { fill: var(--island); stroke: var(--island-line); stroke-width: 2; }
+.m-laketext { fill: var(--lake-text); font: italic 20px var(--sans); }
+.r-edge { stroke: var(--road-edge); stroke-linecap: round; }
+.r-edge.main { stroke: var(--road-edge-main); }
+.r-fill { stroke: var(--road-fill); stroke-linecap: round; }
+.r-trail { stroke: var(--trail); stroke-linecap: round; stroke-dasharray: 5 5; }
+.m-mst { stroke: var(--mst); stroke-linecap: round; stroke-dasharray: 2 9; stroke-width: 6; }
+.m-route-casing { fill: none; stroke: var(--route-casing); stroke-linecap: round; stroke-linejoin: round; }
+.m-route { fill: none; stroke: var(--route); stroke-linecap: round; stroke-linejoin: round; }
+.m-route-link { stroke: var(--route); stroke-linecap: round; stroke-dasharray: 2 7; }
+.m-arrow { fill: var(--route); stroke: var(--route-casing); stroke-width: 2; stroke-linejoin: round; }
+.m-badge { fill: var(--route); stroke: var(--route-casing); stroke-width: 3; }
+.m-badge.start { fill: var(--me); }
+.m-badge-t { fill: var(--on-route); font: 700 13px var(--sans); text-anchor: middle; }
+.m-gate { fill: var(--text); stroke: var(--map-bg); stroke-width: 2.5; }
+.m-gate-t { fill: var(--bg); font: 700 12px var(--sans); text-anchor: middle; }
+.m-dot { stroke: var(--node-edge); stroke-width: 2; }
+.m-ring { fill: none; stroke-width: 2; }
+.m-junction { fill: var(--road-edge-main); }
+.m-visit { fill: rgba(194, 24, 91, .14); stroke: var(--accent); stroke-width: 1.5; }
+.m-visit.now { fill: rgba(245, 159, 0, .35); stroke: #f59f00; stroke-width: 3; }
+.m-me-ring { fill: var(--me-ring); }
+.m-me-pin { fill: var(--me); stroke: var(--map-bg); stroke-width: 2.5; }
+.m-me-dot { fill: var(--map-bg); }
+.lbl { font: 600 13px var(--sans); fill: var(--lbl); paint-order: stroke; stroke: var(--lbl-halo); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.lbl.sel { font-weight: 800; }
+.lbl.me { font-weight: 800; }
+.node { cursor: pointer; }
+.node:hover .shape { stroke-width: 3.5; }
+.node:focus-visible { outline: none; }
+.node:focus-visible .shape { stroke: var(--accent); stroke-width: 4; }
+.node .hit { fill: transparent; }
+.node.sel .shape { stroke: var(--accent); stroke-width: 4; }
+
+/* ---------- overlay di peta ---------- */
+.zoom { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); display: grid; gap: 4px; }
+.zoom button {
+  width: 32px; height: 32px; font: 500 18px/1 var(--sans); cursor: pointer;
+  background: var(--raised); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+}
+.zoom button:hover { background: var(--panel); }
+.legend {
+  position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 12px; width: 212px;
+  background: var(--raised); border: 1px solid var(--border); border-radius: 8px; font-size: 12.5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .12);
+}
+.legend > button {
+  width: 100%; text-align: left; padding: 7px 10px; font: 600 12.5px var(--sans); color: var(--text);
+  background: none; border: 0; cursor: pointer; display: flex; justify-content: space-between;
+}
+.legend > button::after { content: "\2212"; color: var(--muted); }
+.legend > button[aria-expanded="false"]::after { content: "+"; }
+#legendBody { padding: 0 10px 8px; display: grid; gap: 2px; }
+#legendBody[hidden] { display: none; }
+#legendBody h4 { margin: 6px 0 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+#legendBody div.it { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+#legendBody svg { flex: none; }
+.scalehint { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 8px; margin: 0; font-size: 11.5px; color: var(--muted); background: var(--map-bg); padding: 1px 6px; border-radius: 4px; }
+
+.card {
+  position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: 12px; width: min(370px, calc(100% - 24px));
+  background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+}
+.card h2 { margin: 0 0 2px; font-size: 16px; font-weight: 650; padding-right: 24px; }
+.card .meta { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+.card .dist { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.card .dist small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.card p { margin: 6px 0 8px; }
+.card .note { font-size: 12.5px; color: var(--muted); }
+.card .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.card .x { position: absolute; top: 6px; right: 8px; background: none; border: 0; font-size: 22px; cursor: pointer; color: var(--muted); line-height: 1; }
+
+/* ---------- tab ---------- */
+.tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--panel); padding-right: var(--gutter-r); }
+.tabs button {
+  flex: 1; padding: 10px 6px; font: 500 13.5px var(--sans); background: none; color: var(--muted);
+  border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer;
+}
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { color: var(--text); font-weight: 650; border-bottom-color: var(--accent); }
+.tabpane { padding: 14px var(--gutter-r) 24px 16px; overflow: auto; flex: 1; min-height: 0; }
+.tabpane[hidden] { display: none; }
+.lead { margin: 0 0 12px; color: var(--muted); }
+
+.field { display: grid; gap: 3px; margin-bottom: 10px; }
+.field > label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.field.inline { margin-top: 10px; }
+.row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.check { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+
+.howto { margin: 0 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.howto summary { padding: 7px 10px; font-weight: 600; cursor: pointer; }
+.howto ol { margin: 0; padding: 0 12px 10px 30px; color: var(--muted); }
+.howto li { padding: 2px 0; }
+.howto b { color: var(--text); }
+
+/* ---------- jelajah ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.chip {
+  font: 500 12.5px var(--sans); padding: 3px 9px; border-radius: 99px; cursor: pointer;
+  background: var(--raised); border: 1px solid var(--border); color: var(--text);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.chip[aria-pressed="false"] { opacity: .5; text-decoration: line-through; text-decoration-color: var(--muted); }
+.listhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.listhead select { width: auto; padding: 3px 6px; font-size: 13px; }
+.list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.list li.grp { padding: 10px 0 4px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--border); }
+.list button.item {
+  width: 100%; display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; text-align: left;
+  padding: 8px 4px; border: 0; border-bottom: 1px solid var(--border); background: none; cursor: pointer; color: inherit; font: inherit;
+}
+.list button.item:hover { background: var(--panel); }
+.list button.item.on { background: var(--panel); box-shadow: inset 3px 0 0 var(--accent); }
+.dot { width: 11px; height: 11px; }
+.dot.anjungan { border-radius: 50%; }
+.dot.museum { border-radius: 2px; }
+.dot.taman { transform: rotate(45deg) scale(.85); }
+.dot.hiburan { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.dot.ibadah { border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px currentColor; }
+.dot.gerbang { border-radius: 2px; background: var(--text) !important; }
+.item .nm { font-weight: 550; line-height: 1.3; }
+.item .zn { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.item .jr { text-align: right; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.item .jr small { display: block; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+
+/* ---------- hasil rute ---------- */
+.big { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin: 14px 0 8px; }
+.big .n { font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.big .n small { font-size: 14px; font-weight: 400; color: var(--muted); }
+.big .sub { color: var(--muted); margin-top: 3px; }
+.key { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; color: var(--muted); }
+.key svg { flex: none; }
+.steps { list-style: none; margin: 8px 0 0; padding: 0 0 0 14px; border-left: 3px solid var(--route); }
+.steps li { position: relative; padding: 5px 0 5px 14px; }
+.steps li::before { content: ""; position: absolute; left: -21px; top: 11px; width: 9px; height: 9px; background: var(--bg); border: 2px solid var(--route); border-radius: 50%; }
+.steps li.place { font-weight: 600; }
+.steps li.place::before { background: var(--route); }
+.steps .d { display: block; color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.compare { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 8px 0; }
+.compare th, .compare td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.compare th { font-weight: 600; color: var(--muted); font-size: 12px; }
+.compare td.r, .compare th.r { text-align: right; font-variant-numeric: tabular-nums; }
+.compare tr.best td { font-weight: 650; }
+
+h3 { font-size: 15px; font-weight: 650; margin: 20px 0 6px; }
+h3:first-child { margin-top: 4px; }
+details { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); margin: 10px 0; }
+summary { padding: 7px 10px; cursor: pointer; font-weight: 600; }
+details > div { padding: 2px 12px 12px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.trace { font-size: 13px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+.formula { font-family: var(--mono); font-size: 13px; background: var(--panel); padding: 6px 10px; border-radius: 6px; margin: 6px 0; }
+
+/* ---------- tur ---------- */
+.stops { list-style: none; margin: 0 0 4px; padding: 0; }
+.stops li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 10px; margin-bottom: 4px; background: var(--raised); border: 1px solid var(--border); border-radius: 6px; }
+.stops li.me { background: var(--panel); border-style: dashed; color: var(--muted); }
+.stops button { background: none; border: 0; font-size: 18px; cursor: pointer; line-height: 1; color: var(--muted); }
+.stops button:hover { color: var(--bad); }
+.matrix { overflow: auto; border: 1px solid var(--border); border-radius: 6px; margin: 6px 0; }
+.matrix table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+.matrix th, .matrix td { padding: 3px 7px; border: 1px solid var(--border); text-align: right; white-space: nowrap; }
+.matrix th { background: var(--panel); font-weight: 600; }
+.matrix td.pick { background: color-mix(in srgb, var(--route) 22%, transparent); font-weight: 700; }
+.stat-unused { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+.stat div { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }
+.stat b { display: block; font-size: 20px; }
+.stat span { font-size: 12px; color: var(--muted); }
+.ok { color: var(--good); font-weight: 650; }
+.warn { color: var(--bad); font-weight: 650; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+
+/* ---------- responsif ---------- */
+@media (max-width: 900px) {
+  body { height: auto; min-height: 100%; }
+  .top { padding-block: 8px; }
+  .brand p { display: none; }
+  .me-row select { width: 100%; flex: 1 1 100%; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: 64vh auto; overflow: visible; }
+  .mapwrap { border-right: 0; border-bottom: 1px solid var(--border); min-height: 0; }
+  .scalehint { display: none; }
+  .panel { min-height: 60vh; }
+  .card { width: calc(100% - 24px); }
+  .tabpane { overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- animasi ---------- */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes drawLine { to { stroke-dashoffset: 0; } }
+@keyframes pop { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes pulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes ripple { 0% { transform: scale(.8); opacity: .9; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes bounceIn { 0% { transform: translateY(-14px); opacity: 0; } 60% { transform: translateY(2px); opacity: 1; } 100% { transform: none; } }
+
+.m-route.draw, .m-route-casing.draw {
+  stroke-dasharray: var(--len); stroke-dashoffset: var(--len);
+  animation: drawLine var(--dur, 1s) cubic-bezier(.4, .1, .3, 1) forwards;
+}
+.m-arrow { animation: fadeIn .35s both; }
+.pop { transform-box: fill-box; transform-origin: center; animation: pop .4s cubic-bezier(.3, 1.4, .5, 1) both; }
+.m-me-ring { transform-box: fill-box; transform-origin: center; animation: pulse 2s ease-out infinite; }
+.m-me-body { animation: bounceIn .5s ease-out both; }
+.sel-pulse { fill: none; stroke: var(--accent); stroke-width: 2.5; pointer-events: none; transform-box: fill-box; transform-origin: center; animation: ripple 1.6s ease-out infinite; }
+
+.card:not([hidden]) { animation: fadeUp .25s ease-out; }
+.tabpane:not([hidden]) { animation: fadeIn .25s ease-out; }
+.big { animation: fadeUp .3s ease-out; }
+.steps li { animation: fadeUp .35s ease-out both; }
+.steps li:nth-child(1) { animation-delay: .05s; } .steps li:nth-child(2) { animation-delay: .12s; }
+.steps li:nth-child(3) { animation-delay: .19s; } .steps li:nth-child(4) { animation-delay: .26s; }
+.steps li:nth-child(5) { animation-delay: .33s; } .steps li:nth-child(6) { animation-delay: .4s; }
+.steps li:nth-child(n+7) { animation-delay: .45s; }
+.stops li { animation: fadeUp .25s ease-out both; }
+.list button.item, .chip, .tabs button { transition: background-color .15s, color .15s, opacity .15s, border-color .15s; }
+.btn { transition: filter .15s, transform .1s; }
+.btn:active, .zoom button:active { transform: scale(.96); }
+.tabs button { position: relative; }
+.m-dot, .m-gate { transition: stroke-width .15s; }
+@media (prefers-reduced-motion: reduce) {
+  .m-route.draw, .m-route-casing.draw { stroke-dasharray: none; stroke-dashoffset: 0; }
+}
+
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Peta Jalan TMII</h1>
+    <p>Peta jalan kaki Taman Mini Indonesia Indah</p>
+  </div>
+  <div class="me-box">
+    <div class="me-row">
+      <label for="meSelect">Posisi saya</label>
+      <select id="meSelect"></select>
+    </div>
+    <p id="meInfo" class="hint"></p>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="mapwrap" aria-label="Peta skema TMII">
+    <svg id="map" role="img" aria-label="Peta skema Taman Mini Indonesia Indah"></svg>
+
+    <div class="zoom" aria-label="Kontrol peta">
+      <button type="button" id="zin" aria-label="Perbesar">+</button>
+      <button type="button" id="zout" aria-label="Perkecil">&minus;</button>
+      <button type="button" id="zreset" aria-label="Tampilan awal" title="Tampilan awal">&#8962;</button>
+    </div>
+
+    <div class="legend" id="legend">
+      <button type="button" id="legendBtn" aria-expanded="true" aria-controls="legendBody">Keterangan peta</button>
+      <div id="legendBody"></div>
+    </div>
+
+    <article id="card" class="card" hidden></article>
+    <p class="scalehint">Zoom untuk melihat nama tempat. Peta skema, bukan hasil survei.</p>
+  </section>
+
+  <aside class="panel">
+    <nav class="tabs" role="tablist" aria-label="Menu">
+      <button role="tab" id="t-jelajah" aria-controls="p-jelajah" aria-selected="true">Jelajah</button>
+      <button role="tab" id="t-rute" aria-controls="p-rute" aria-selected="false">Rute</button>
+      <button role="tab" id="t-tur" aria-controls="p-tur" aria-selected="false">Tur</button>
+    </nav>
+
+    <div id="p-jelajah" class="tabpane" role="tabpanel" aria-labelledby="t-jelajah">
+      <details id="howto" class="howto" open>
+        <summary>Cara pakai</summary>
+        <ol>
+          <li>Atur <b>Posisi saya</b> di kanan atas dengan memilih tempat terdekat. Atau buka satu tempat di peta lalu klik <b>Saya di sini</b>.</li>
+          <li>Pilih tempat dari daftar ini atau klik titiknya di peta. Jaraknya langsung muncul.</li>
+          <li>Klik <b>Rute ke sini</b> untuk jalur terpendek, atau <b>Tambah ke tur</b> untuk keliling beberapa tempat.</li>
+        </ol>
+      </details>
+      <div class="search">
+        <label for="q" class="sr">Cari tempat</label>
+        <input id="q" type="search" placeholder="Cari tempat, mis. Bali, museum, anggrek" autocomplete="off">
+      </div>
+      <div id="chips" class="chips" aria-label="Filter kategori"></div>
+      <div class="listhead">
+        <span id="count"></span>
+        <label for="sort" class="sr">Urutkan</label>
+        <select id="sort">
+          <option value="jarak">Terdekat dari saya</option>
+          <option value="nama">A &ndash; Z</option>
+          <option value="zona">Per zona</option>
+        </select>
+      </div>
+      <ul id="list" class="list"></ul>
+    </div>
+
+    <div id="p-rute" class="tabpane" role="tabpanel" aria-labelledby="t-rute" hidden>
+      <div class="field"><label for="rFrom">Dari</label><select id="rFrom"></select></div>
+      <button type="button" id="rSwap" class="btn small ghost" aria-label="Tukar asal dan tujuan">Tukar &#8645;</button>
+      <div class="field"><label for="rTo">Ke</label><select id="rTo"></select></div>
+      <div class="field inline">
+        <label for="speed">Kecepatan jalan</label>
+        <select id="speed">
+          <option value="55">Santai (3,3 km/jam)</option>
+          <option value="75" selected>Biasa (4,5 km/jam)</option>
+          <option value="95">Cepat (5,7 km/jam)</option>
+        </select>
+      </div>
+      <div id="rOut"></div>
+    </div>
+
+    <div id="p-tur" class="tabpane" role="tabpanel" aria-labelledby="t-tur" hidden>
+      <p class="lead">Pilih beberapa tempat. Aplikasi menyusun urutan yang paling hemat jalan kaki, mulai dari posisi saya.</p>
+      <div class="field">
+        <label for="tAdd">Tambah tempat</label>
+        <select id="tAdd"></select>
+      </div>
+      <ul id="tList" class="stops"></ul>
+      <label class="check"><input type="checkbox" id="tBack"> Kembali ke posisi awal</label>
+      <div class="row">
+        <button type="button" id="tGo" class="btn">Susun rute terbaik</button>
+        <button type="button" id="tClear" class="btn ghost">Kosongkan</button>
+      </div>
+      <div id="tOut"></div>
+    </div>
+
+  </aside>
+</main>
+<script>
+/* ==========================================================================
+   data.js — Data graf Taman Mini Indonesia Indah (PETA SKEMA)
+
+   Model graf:
+     simpul (V)  = tempat (gerbang, anjungan, museum, taman, ...) dan persimpangan jalan
+     sisi   (E)  = ruas jalan / jalan setapak yang menghubungkan dua simpul
+     bobot  w(e) = panjang ruas dalam meter
+
+   PENTING — soal akurasi:
+   Koordinat x,y di bawah ini adalah posisi SKEMA dalam meter pada kanvas
+   1560 x 1280 (x ke timur, y ke selatan). Susunannya mengikuti informasi umum
+   (danau miniatur nusantara di tengah, anjungan melingkari danau per zona,
+   provinsi baru di pojok timur laut), tetapi BUKAN hasil survei lapangan.
+   Cara memperbaiki: ganti angka x,y suatu tempat dengan hasil ukur dari
+   Google Maps / OpenStreetMap. Bobot sisi dihitung otomatis dari koordinat
+   (jarak lurus x faktor kelokan jalan), jadi cukup ubah koordinatnya saja.
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  var meta = {
+    nama: 'Taman Mini Indonesia Indah',
+    width: 1560,
+    height: 1280,
+    detour: 1.12,          // jalan tidak lurus: panjang jalan ~ 1,12 x jarak lurus
+    speed: 75,             // kecepatan jalan kaki default (meter / menit) = 4,5 km/jam
+    // Titik jangkar GPS <-> peta skema (pusat danau). Dipakai tombol "Pakai GPS".
+    anchor: { lat: -6.30167, lng: 106.89667, x: 850, y: 630 }
+  };
+
+  var KAT = {
+    gerbang:  { label: 'Gerbang',            warna: '#1f2328', urut: 0 },
+    anjungan: { label: 'Anjungan Daerah',    warna: '#e8590c', urut: 1 },
+    museum:   { label: 'Museum',             warna: '#1c7ed6', urut: 2 },
+    taman:    { label: 'Taman & Fauna',      warna: '#2f9e44', urut: 3 },
+    hiburan:  { label: 'Hiburan & Budaya',   warna: '#f59f00', urut: 4 },
+    ibadah:   { label: 'Rumah Ibadah',       warna: '#9c36b5', urut: 5 },
+    simpang:  { label: 'Persimpangan',       warna: '#7d8590', urut: 6 }
+  };
+
+  var nodes = [];
+  function N(id, nama, kat, zona, x, y, desc, catatan) {
+    nodes.push({
+      id: id, nama: nama, kat: kat, zona: zona, x: x, y: y,
+      desc: desc || '', catatan: catatan || '',
+      short: nama.replace(/^(Anjungan|Museum|Taman|Pintu)\s+/, '')
+    });
+  }
+  var GENERIK = 'Rumah adat, busana, tarian, dan tradisi khas daerah ini ditampilkan di anjungannya.';
+  var BARU = 'Anjungan provinsi baru; berada di pojok timur laut TMII dan ukurannya lebih kecil daripada anjungan provinsi lama.';
+  function A(id, prov, zona, x, y, desc, baru) {
+    N(id, 'Anjungan ' + prov, 'anjungan', zona, x, y, desc || GENERIK, baru ? BARU : '');
+  }
+
+  /* ---------- Gerbang ---------- */
+  N('P1', 'Pintu 1 (Gerbang Utama)', 'gerbang', 'Barat', 140, 640, 'Pintu masuk utama dari sisi barat.');
+  N('P2', 'Pintu 2', 'gerbang', 'Utara', 850, 150, 'Pintu masuk dari sisi utara.');
+  N('P3', 'Pintu 3', 'gerbang', 'Selatan', 850, 1130, 'Pintu masuk dari sisi selatan.');
+
+  /* ---------- Persimpangan (cincin jalan di sekeliling danau + simpang gerbang) ---------- */
+  N('J1', 'Simpang Barat Laut', 'simpang', '', 610, 430);
+  N('J2', 'Simpang Utara', 'simpang', '', 850, 400);
+  N('J3', 'Simpang Timur Laut', 'simpang', '', 1090, 430);
+  N('J4', 'Simpang Timur', 'simpang', '', 1190, 630);
+  N('J5', 'Simpang Tenggara', 'simpang', '', 1090, 830);
+  N('J6', 'Simpang Selatan', 'simpang', '', 850, 860);
+  N('J7', 'Simpang Barat Daya', 'simpang', '', 610, 830);
+  N('J8', 'Simpang Barat', 'simpang', '', 510, 630);
+  N('W1', 'Simpang Sumatera Atas', 'simpang', '', 545, 520);
+  N('W2', 'Simpang Sumatera Bawah', 'simpang', '', 545, 745);
+  N('G1', 'Simpang Pintu 1', 'simpang', '', 255, 640);
+  N('N1', 'Simpang Pintu 2', 'simpang', '', 850, 300);
+  N('S1', 'Simpang Pintu 3', 'simpang', '', 850, 990);
+  N('NE1', 'Simpang Pojok Timur Laut', 'simpang', '', 1250, 410);
+  N('E1', 'Simpang Maluku-Papua', 'simpang', '', 1260, 630);
+
+  /* ---------- Anjungan Sumatera ---------- */
+  A('aceh', 'Aceh', 'Sumatera', 450, 490);
+  A('sumut', 'Sumatera Utara', 'Sumatera', 390, 545);
+  A('sumbar', 'Sumatera Barat', 'Sumatera', 445, 595,
+    'Rumah gadang Minangkabau dengan atap bergonjong melengkung, salah satu bangunan paling mudah dikenali di TMII.');
+  A('riau', 'Riau', 'Sumatera', 385, 675);
+  A('jambi', 'Jambi', 'Sumatera', 440, 715);
+  A('sumsel', 'Sumatera Selatan', 'Sumatera', 390, 770);
+  A('bengkulu', 'Bengkulu', 'Sumatera', 445, 820);
+  A('lampung', 'Lampung', 'Sumatera', 500, 880);
+  A('kepri', 'Kepulauan Riau', 'Sumatera', 1250, 270, null, true);
+  A('babel', 'Bangka Belitung', 'Sumatera', 1320, 260, null, true);
+
+  /* ---------- Anjungan Jawa ---------- */
+  A('dki', 'DKI Jakarta', 'Jawa', 690, 930);
+  A('jabar', 'Jawa Barat', 'Jawa', 735, 985, 'Menampilkan kebudayaan Sunda, termasuk alat musik angklung dari bambu.');
+  A('jateng', 'Jawa Tengah', 'Jawa', 795, 990);
+  A('diy', 'DI Yogyakarta', 'Jawa', 905, 990);
+  A('jatim', 'Jawa Timur', 'Jawa', 990, 945);
+  A('banten', 'Banten', 'Jawa', 1390, 300, null, true);
+
+  /* ---------- Anjungan Kalimantan ---------- */
+  A('kalbar', 'Kalimantan Barat', 'Kalimantan', 600, 345);
+  A('kalteng', 'Kalimantan Tengah', 'Kalimantan', 675, 310);
+  A('kalsel', 'Kalimantan Selatan', 'Kalimantan', 750, 305);
+  A('kaltim', 'Kalimantan Timur', 'Kalimantan', 775, 365);
+
+  /* ---------- Anjungan Sulawesi ---------- */
+  A('sulut', 'Sulawesi Utara', 'Sulawesi', 935, 325);
+  A('sulteng', 'Sulawesi Tengah', 'Sulawesi', 1010, 305);
+  A('sulsel', 'Sulawesi Selatan', 'Sulawesi', 1085, 325, 'Menampilkan tongkonan, rumah adat Toraja dengan atap melengkung seperti perahu.');
+  A('sultra', 'Sulawesi Tenggara', 'Sulawesi', 1150, 390);
+  A('gorontalo', 'Gorontalo', 'Sulawesi', 1210, 330, null, true);
+  A('sulbar', 'Sulawesi Barat', 'Sulawesi', 1300, 350, null, true);
+
+  /* ---------- Anjungan Bali & Nusa Tenggara ---------- */
+  A('bali', 'Bali', 'Bali & Nusa Tenggara', 1290, 710,
+    'Merekonstruksi candi bentar (gerbang terbelah) dan arsitektur pura khas Bali.');
+  A('ntb', 'Nusa Tenggara Barat', 'Bali & Nusa Tenggara', 1270, 790);
+  A('ntt', 'Nusa Tenggara Timur', 'Bali & Nusa Tenggara', 1200, 880);
+
+  /* ---------- Anjungan Maluku & Papua ---------- */
+  A('maluku', 'Maluku', 'Maluku & Papua', 1300, 550);
+  A('papua', 'Papua', 'Maluku & Papua', 1350, 640);
+  A('malut', 'Maluku Utara', 'Maluku & Papua', 1370, 360, null, true);
+  A('papbar', 'Papua Barat', 'Maluku & Papua', 1360, 430, null, true);
+
+  /* ---------- Museum (16) ---------- */
+  N('m_indonesia', 'Museum Indonesia', 'museum', 'Kawasan Barat', 265, 560,
+    'Museum etnografi dan antropologi berarsitektur Bali; pusat belajar budaya Indonesia di satu tempat.');
+  N('m_pbp', 'Museum Purna Bhakti Pertiwi', 'museum', 'Kawasan Barat', 265, 725,
+    'Menyimpan hadiah-hadiah yang diterima Presiden Soeharto selama masa kepemimpinannya.');
+  N('m_keprajuritan', 'Museum Keprajuritan', 'museum', 'Kawasan Barat', 175, 550, 'Sejarah keprajuritan dan perjuangan prajurit Indonesia.');
+  N('m_pusaka', 'Museum Pusaka', 'museum', 'Kawasan Barat', 175, 735, 'Koleksi pusaka (benda warisan) dari berbagai daerah.');
+  N('m_prangko', 'Museum Prangko', 'museum', 'Kawasan Barat', 300, 440, 'Koleksi prangko Indonesia dan dunia.');
+  N('m_penerangan', 'Museum Penerangan', 'museum', 'Kawasan Barat', 270, 835, 'Sejarah penerangan dan komunikasi massa di Indonesia.');
+  N('m_timtim', 'Museum Timor Timur', 'museum', 'Kawasan Barat', 190, 830,
+    'Dulu anjungan Timor Timur; berubah menjadi museum setelah Timor Leste berpisah dari Indonesia pada 2002.');
+  N('m_iptek', 'Museum Iptek (Indonesia Science Center)', 'museum', 'Kawasan Utara', 730, 170,
+    'Alat peraga sains: robotik, listrik dan magnet, mekanika, matematika, dan lainnya.');
+  N('m_transportasi', 'Museum Transportasi', 'museum', 'Kawasan Utara', 960, 170,
+    'Berbagai moda transportasi bersejarah dan perannya dalam pembangunan bangsa.');
+  N('m_telekom', 'Museum Telekomunikasi', 'museum', 'Kawasan Utara', 680, 230,
+    'Perkembangan telekomunikasi Indonesia dari masa sebelum perang hingga masa depan.');
+  N('m_listrik', 'Museum Listrik dan Energi Baru', 'museum', 'Kawasan Utara', 1010, 240,
+    'Pengenalan energi, teori, sejarah, hingga pemanfaatan listrik dan energi baru.');
+  N('m_migas', 'Museum Minyak dan Gas Bumi', 'museum', 'Kawasan Utara', 600, 230,
+    'Pameran sejarah industri perminyakan di gedung utamanya.');
+  N('m_komodo', 'Museum Komodo & Taman Reptil', 'museum', 'Kawasan Tenggara', 1150, 995, 'Museum fauna dengan koleksi komodo dan taman reptil.');
+  N('m_serangga', 'Museum Serangga', 'museum', 'Kawasan Barat Daya', 480, 1060,
+    'Museum invertebrata dengan serangga hidup, taman kupu-kupu, dan koleksi dari Asia Tenggara.');
+  N('m_olahraga', 'Museum Olahraga', 'museum', 'Kawasan Tenggara', 960, 1090, 'Sejarah dan prestasi olahraga Indonesia.');
+  N('m_asmat', 'Museum Asmat', 'museum', 'Kawasan Timur', 1410, 700, 'Seni ukir dan budaya suku Asmat dari Papua.');
+
+  /* ---------- Taman, fauna ---------- */
+  N('anggrek', 'Taman Anggrek', 'taman', 'Kawasan Barat Daya', 600, 935, 'Koleksi anggrek dari berbagai daerah.');
+  N('kaktus', 'Taman Kaktus', 'taman', 'Kawasan Barat Daya', 520, 990, 'Koleksi kaktus dan tanaman sukulen.');
+  N('melati', 'Taman Melati', 'taman', 'Kawasan Barat Daya', 445, 935, 'Taman bunga melati.');
+  N('apotek', 'Taman Apotek Hidup', 'taman', 'Kawasan Barat Daya', 580, 1050, 'Tanaman obat keluarga.');
+  N('bunga', 'Taman Bunga Keong Emas', 'taman', 'Kawasan Selatan', 700, 1040, 'Taman bunga di sekitar kawasan Keong Emas.');
+  N('tburung', 'Taman Burung', 'taman', 'Kawasan Tenggara', 1110, 920,
+    'Kubah-kubah besar berisi burung tropis dari berbagai wilayah nusantara.');
+  N('dunia_air', 'Dunia Air Tawar', 'taman', 'Kawasan Tenggara', 1010, 1050, 'Akuarium ikan air tawar nusantara.');
+
+  /* ---------- Hiburan & budaya ---------- */
+  N('keongemas', 'Teater Keong Emas (IMAX)', 'hiburan', 'Kawasan Barat', 345, 500,
+    'Bioskop IMAX pertama di Indonesia, bangunannya berbentuk keong emas.');
+  N('istana', 'Istana Anak-Anak Indonesia', 'hiburan', 'Kawasan Barat', 335, 790, 'Tempat bermain dan belajar untuk anak-anak.');
+  N('tionghoa', 'Taman Budaya Tionghoa Indonesia', 'hiburan', 'Kawasan Tenggara', 1060, 1110, 'Taman budaya Tionghoa-Indonesia.');
+
+  /* ---------- Rumah ibadah ---------- */
+  N('masjid', 'Masjid Pangeran Diponegoro', 'ibadah', 'Kawasan Barat Laut', 500, 330, 'Masjid di dalam kawasan TMII.');
+  N('gkatolik', 'Gereja Katolik Santa Catharina', 'ibadah', 'Kawasan Barat Laut', 440, 290, 'Gereja Katolik di dalam kawasan TMII.');
+  N('gprotestan', 'Gereja Protestan Haleluya', 'ibadah', 'Kawasan Barat Laut', 400, 350, 'Gereja Protestan di dalam kawasan TMII.');
+  N('pura', 'Pura Penataran Agung Kertabhumi', 'ibadah', 'Kawasan Barat Laut', 360, 290, 'Pura Hindu di dalam kawasan TMII.');
+  N('vihara', 'Vihara Arya Dwipa Arama', 'ibadah', 'Kawasan Barat Laut', 320, 350, 'Vihara Buddha di dalam kawasan TMII.');
+
+  /* ======================= SISI (jalan) =======================
+     tipe: 'u' jalan utama, 'j' jalan biasa, 's' jalan setapak            */
+  var edges = [];
+  function E(a, b, t) { edges.push([a, b, t || 'j']); }
+  function chain(arr, t) { for (var i = 0; i < arr.length - 1; i++) E(arr[i], arr[i + 1], t || 's'); }
+
+  // Jalan lingkar danau dan jalan dari tiap gerbang
+  chain(['J1', 'W1', 'J8', 'W2', 'J7', 'J6', 'J5', 'J4', 'J3', 'J2', 'J1'], 'u');
+  [['P1', 'G1'], ['G1', 'J8'], ['P2', 'N1'], ['N1', 'J2'], ['P3', 'S1'], ['S1', 'J6'], ['J4', 'E1'], ['J3', 'NE1']]
+    .forEach(function (p) { E(p[0], p[1], 'u'); });
+
+  // Sumatera (barat)
+  E('W1', 'aceh'); chain(['aceh', 'sumut', 'sumbar']); E('sumbar', 'J8');
+  E('J8', 'riau'); chain(['riau', 'jambi', 'sumsel', 'bengkulu', 'lampung']);
+  E('jambi', 'W2'); E('bengkulu', 'W2'); E('lampung', 'J7');
+
+  // Jawa (selatan)
+  E('J7', 'dki'); chain(['dki', 'jabar', 'jateng']); E('jateng', 'S1'); E('S1', 'diy');
+  chain(['diy', 'jatim']); E('jatim', 'J5');
+
+  // Kalimantan (utara-barat)
+  E('J1', 'kalbar'); chain(['kalbar', 'kalteng', 'kalsel']); E('kalsel', 'N1'); E('kalsel', 'kaltim'); E('kaltim', 'J2');
+
+  // Sulawesi (utara-timur)
+  E('N1', 'sulut'); chain(['sulut', 'sulteng', 'sulsel']); E('sulsel', 'J3'); E('sulsel', 'sultra');
+  E('sultra', 'J3'); E('sultra', 'NE1'); E('J2', 'sulut');
+
+  // Pojok timur laut: provinsi baru
+  E('NE1', 'gorontalo'); E('NE1', 'sulbar'); E('NE1', 'papbar');
+  chain(['gorontalo', 'kepri', 'babel', 'banten', 'malut', 'papbar']);
+  E('sulbar', 'malut', 's'); E('gorontalo', 'sulbar', 's');
+
+  // Timur: Bali, Nusa Tenggara, Maluku, Papua
+  E('E1', 'maluku'); E('E1', 'papua'); E('E1', 'bali'); chain(['bali', 'ntb', 'ntt']); E('ntt', 'J5');
+  E('papua', 'm_asmat'); E('bali', 'm_asmat', 's'); E('maluku', 'J4'); E('maluku', 'NE1');
+
+  // Kawasan barat (Pintu 1)
+  E('G1', 'm_indonesia'); E('G1', 'm_pbp'); E('P1', 'm_keprajuritan'); E('P1', 'm_pusaka');
+  E('m_keprajuritan', 'm_indonesia', 's'); E('m_pusaka', 'm_pbp', 's');
+  E('m_indonesia', 'keongemas'); E('keongemas', 'aceh'); E('keongemas', 'm_prangko', 's');
+  E('m_pbp', 'istana'); E('istana', 'bengkulu'); E('istana', 'm_penerangan', 's');
+  E('m_penerangan', 'm_timtim', 's'); E('m_timtim', 'm_pusaka', 's');
+
+  // Kawasan barat laut: rumah ibadah
+  E('kalbar', 'masjid'); E('masjid', 'J1'); chain(['masjid', 'gkatolik', 'gprotestan', 'pura', 'vihara'], 's');
+  E('gprotestan', 'aceh', 's'); E('vihara', 'm_prangko', 's');
+
+  // Kawasan utara: museum iptek
+  E('P2', 'm_iptek'); E('P2', 'm_transportasi'); E('m_iptek', 'm_telekom', 's'); E('m_telekom', 'm_migas', 's');
+  E('m_transportasi', 'm_listrik', 's'); E('m_telekom', 'kalteng', 's'); E('m_migas', 'kalbar', 's');
+  E('m_listrik', 'sulteng', 's');
+
+  // Kawasan barat daya: taman
+  E('J7', 'anggrek'); E('anggrek', 'dki'); chain(['anggrek', 'kaktus', 'melati']); E('melati', 'lampung');
+  E('kaktus', 'apotek'); E('apotek', 'bunga'); E('bunga', 'dki'); E('kaktus', 'm_serangga'); E('m_serangga', 'apotek', 's');
+
+  // Kawasan tenggara: fauna
+  E('J5', 'tburung'); E('jatim', 'tburung', 's'); E('ntt', 'tburung'); E('tburung', 'm_komodo');
+  E('m_komodo', 'dunia_air'); E('jatim', 'dunia_air'); E('dunia_air', 'm_olahraga', 's');
+  E('m_olahraga', 'P3'); E('dunia_air', 'tionghoa'); E('m_olahraga', 'tionghoa', 's');
+
+  var data = { meta: meta, KAT: KAT, nodes: nodes, edges: edges };
+  root.TMII_DATA = data;
+  if (typeof module !== 'undefined' && module.exports) module.exports = data;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* ==========================================================================
+   graph.js — Teori graf untuk peta TMII (tanpa library luar)
+
+   Isi:
+     Graph            graf tak berarah berbobot (daftar ketetanggaan)
+     dijkstra()       lintasan terpendek satu sumber, lengkap dengan jejak langkah
+     bfs()            lintasan dengan jumlah ruas paling sedikit (graf tak berbobot)
+     kruskal()        pohon rentang minimum (union-find)
+     komponen()       komponen terhubung
+     derajat()        derajat tiap simpul + pengecekan lemma jabat tangan
+     eulerStatus()    syarat lintasan / sirkuit Euler
+     rutuKunjungan()  Traveling Salesman: Held-Karp (eksak) / NN + 2-opt (heuristik)
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  /* ---------- antrian prioritas (binary min-heap) ---------- */
+  function MinHeap() { this.a = []; }
+  MinHeap.prototype.size = function () { return this.a.length; };
+  MinHeap.prototype.push = function (key, val) {
+    var a = this.a, i = a.length; a.push([key, val]);
+    while (i > 0) {
+      var p = (i - 1) >> 1;
+      if (a[p][0] <= a[i][0]) break;
+      var t = a[p]; a[p] = a[i]; a[i] = t; i = p;
+    }
+  };
+  MinHeap.prototype.pop = function () {
+    var a = this.a, top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last; var i = 0, n = a.length;
+      for (;;) {
+        var l = 2 * i + 1, r = l + 1, m = i;
+        if (l < n && a[l][0] < a[m][0]) m = l;
+        if (r < n && a[r][0] < a[m][0]) m = r;
+        if (m === i) break;
+        var t = a[m]; a[m] = a[i]; a[i] = t; i = m;
+      }
+    }
+    return top;
+  };
+
+  /* ---------- Graph ---------- */
+  function Graph() {
+    this.ids = [];            // urutan simpul
+    this.idx = {};            // id -> indeks
+    this.adj = {};            // id -> [{to, w, tipe}]
+    this.edgeList = [];       // [{a, b, w, tipe}]
+  }
+  Graph.prototype.addNode = function (id) {
+    if (this.idx[id] !== undefined) return;
+    this.idx[id] = this.ids.length; this.ids.push(id); this.adj[id] = [];
+  };
+  Graph.prototype.addEdge = function (a, b, w, tipe) {
+    if (a === b) return;
+    for (var i = 0; i < this.adj[a].length; i++) if (this.adj[a][i].to === b) return; // tanpa sisi ganda
+    this.adj[a].push({ to: b, w: w, tipe: tipe });
+    this.adj[b].push({ to: a, w: w, tipe: tipe });
+    this.edgeList.push({ a: a, b: b, w: w, tipe: tipe });
+  };
+  Graph.prototype.n = function () { return this.ids.length; };
+  Graph.prototype.m = function () { return this.edgeList.length; };
+  Graph.prototype.bobot = function (a, b) {
+    var l = this.adj[a];
+    for (var i = 0; i < l.length; i++) if (l[i].to === b) return l[i].w;
+    return Infinity;
+  };
+
+  /* Bangun graf dari data. Bobot = jarak lurus x faktor kelokan, dibulatkan ke meter. */
+  Graph.fromData = function (data, opts) {
+    opts = opts || {};
+    var detour = opts.detour || data.meta.detour || 1;
+    var g = new Graph(), pos = {};
+    data.nodes.forEach(function (n) { g.addNode(n.id); pos[n.id] = n; });
+    data.edges.forEach(function (e) {
+      var A = pos[e[0]], B = pos[e[1]];
+      if (!A || !B) throw new Error('Sisi merujuk simpul yang tidak ada: ' + e[0] + ' - ' + e[1]);
+      var w = Math.max(1, Math.round(Math.hypot(A.x - B.x, A.y - B.y) * detour));
+      g.addEdge(e[0], e[1], w, e[2]);
+    });
+    return g;
+  };
+
+  /* ---------- Dijkstra ----------
+     Mengembalikan dist, prev, dan `langkah` (urutan simpul yang "dikunci")
+     supaya bisa dijelaskan / dianimasikan di UI.                          */
+  function dijkstra(g, src, dst) {
+    var dist = {}, prev = {}, done = {}, langkah = [];
+    g.ids.forEach(function (id) { dist[id] = Infinity; prev[id] = null; });
+    dist[src] = 0;
+    var h = new MinHeap(); h.push(0, src);
+    while (h.size()) {
+      var top = h.pop(), d = top[0], u = top[1];
+      if (done[u]) continue;
+      done[u] = true;
+      var relaks = [];
+      g.adj[u].forEach(function (e) {
+        if (done[e.to]) return;
+        var nd = d + e.w;
+        if (nd < dist[e.to]) {
+          dist[e.to] = nd; prev[e.to] = u; h.push(nd, e.to);
+          relaks.push({ to: e.to, nilai: nd });
+        }
+      });
+      langkah.push({ simpul: u, jarak: d, relaks: relaks });
+      if (dst !== undefined && u === dst) break;
+    }
+    return { dist: dist, prev: prev, langkah: langkah };
+  }
+  function bangunJalur(prev, src, dst) {
+    var p = [], c = dst;
+    while (c !== null && c !== undefined) { p.push(c); if (c === src) break; c = prev[c]; }
+    p.reverse();
+    return p[0] === src ? p : null;
+  }
+  function jalurTerpendek(g, src, dst) {
+    var r = dijkstra(g, src, dst);
+    if (r.dist[dst] === Infinity) return null;
+    return { jalur: bangunJalur(r.prev, src, dst), jarak: r.dist[dst], langkah: r.langkah };
+  }
+
+  /* ---------- BFS (ruas paling sedikit) ---------- */
+  function bfs(g, src, dst) {
+    var prev = {}, seen = {}; seen[src] = true; prev[src] = null;
+    var q = [src];
+    for (var h = 0; h < q.length; h++) {
+      var u = q[h];
+      if (u === dst) break;
+      g.adj[u].forEach(function (e) {
+        if (!seen[e.to]) { seen[e.to] = true; prev[e.to] = u; q.push(e.to); }
+      });
+    }
+    if (!seen[dst]) return null;
+    var jalur = bangunJalur(prev, src, dst), jarak = 0;
+    for (var i = 0; i < jalur.length - 1; i++) jarak += g.bobot(jalur[i], jalur[i + 1]);
+    return { jalur: jalur, jarak: jarak, ruas: jalur.length - 1 };
+  }
+
+  /* ---------- Kruskal (pohon rentang minimum) ---------- */
+  function DSU(ids) {
+    this.p = {}; this.r = {};
+    var self = this; ids.forEach(function (i) { self.p[i] = i; self.r[i] = 0; });
+  }
+  DSU.prototype.find = function (x) {
+    while (this.p[x] !== x) { this.p[x] = this.p[this.p[x]]; x = this.p[x]; }
+    return x;
+  };
+  DSU.prototype.union = function (a, b) {
+    a = this.find(a); b = this.find(b);
+    if (a === b) return false;
+    if (this.r[a] < this.r[b]) { var t = a; a = b; b = t; }
+    this.p[b] = a; if (this.r[a] === this.r[b]) this.r[a]++;
+    return true;
+  };
+  function kruskal(g) {
+    var sorted = g.edgeList.slice().sort(function (x, y) { return x.w - y.w; });
+    var d = new DSU(g.ids), pilih = [], total = 0;
+    sorted.forEach(function (e) { if (d.union(e.a, e.b)) { pilih.push(e); total += e.w; } });
+    var semua = g.edgeList.reduce(function (s, e) { return s + e.w; }, 0);
+    return { sisi: pilih, total: total, totalSemua: semua, hemat: semua - total };
+  }
+
+  /* ---------- Komponen terhubung ---------- */
+  function komponen(g) {
+    var seen = {}, hasil = [];
+    g.ids.forEach(function (s) {
+      if (seen[s]) return;
+      var c = [], st = [s]; seen[s] = true;
+      while (st.length) {
+        var u = st.pop(); c.push(u);
+        g.adj[u].forEach(function (e) { if (!seen[e.to]) { seen[e.to] = true; st.push(e.to); } });
+      }
+      hasil.push(c);
+    });
+    return hasil;
+  }
+
+  /* ---------- Derajat & Euler ---------- */
+  function derajat(g) {
+    var deg = {}, jumlah = 0;
+    g.ids.forEach(function (id) { deg[id] = g.adj[id].length; jumlah += deg[id]; });
+    return { deg: deg, jumlah: jumlah, jabatTangan: jumlah === 2 * g.m() };
+  }
+  function eulerStatus(g) {
+    var gasal = g.ids.filter(function (id) { return g.adj[id].length % 2 === 1; });
+    var terhubung = komponen(g).length === 1;
+    var jenis = 'tidak ada';
+    if (terhubung && gasal.length === 0) jenis = 'sirkuit Euler';
+    else if (terhubung && gasal.length === 2) jenis = 'lintasan Euler';
+    return { gasal: gasal, terhubung: terhubung, jenis: jenis };
+  }
+
+  /* ---------- Matriks jarak antar simpul pilihan (dipakai TSP) ---------- */
+  function matriksJarak(g, titik) {
+    var D = [], paths = [];
+    for (var i = 0; i < titik.length; i++) {
+      var r = dijkstra(g, titik[i]);
+      D.push([]); paths.push([]);
+      for (var j = 0; j < titik.length; j++) {
+        D[i].push(r.dist[titik[j]]);
+        paths[i].push(i === j ? [titik[i]] : bangunJalur(r.prev, titik[i], titik[j]));
+      }
+    }
+    return { D: D, paths: paths };
+  }
+
+  /* ---------- Rute kunjungan (TSP) ----------
+     titik[0] = posisi awal. Jika kembali = true, rute berupa sirkuit
+     (kembali ke awal); jika tidak, berupa lintasan bebas ujung.
+     <= 12 titik : Held-Karp O(n^2 2^n) -> optimal
+     > 12 titik  : tetangga terdekat + 2-opt -> perkiraan baik          */
+  function rutuKunjungan(g, titik, kembali) {
+    var n = titik.length, M = matriksJarak(g, titik), D = M.D, urut, metode, total = 0, i, j;
+    if (n === 1) return { urut: [0], titik: titik, total: 0, metode: 'trivial', jalur: [titik[0]], M: M };
+
+    if (n <= 13) {
+      metode = 'Held-Karp (eksak)';
+      var K = n - 1, FULL = 1 << K, INF = 1e15;
+      var dp = new Array(FULL), par = new Array(FULL);
+      for (i = 0; i < FULL; i++) { dp[i] = new Float64Array(K).fill(INF); par[i] = new Int8Array(K).fill(-1); }
+      for (j = 0; j < K; j++) dp[1 << j][j] = D[0][j + 1];
+      for (var S = 1; S < FULL; S++) {
+        for (j = 0; j < K; j++) {
+          if (!(S & (1 << j)) || dp[S][j] >= INF) continue;
+          for (var k = 0; k < K; k++) {
+            if (S & (1 << k)) continue;
+            var T = S | (1 << k), v = dp[S][j] + D[j + 1][k + 1];
+            if (v < dp[T][k]) { dp[T][k] = v; par[T][k] = j; }
+          }
+        }
+      }
+      var best = INF, last = -1, all = FULL - 1;
+      for (j = 0; j < K; j++) {
+        var c = dp[all][j] + (kembali ? D[j + 1][0] : 0);
+        if (c < best) { best = c; last = j; }
+      }
+      urut = []; var s = all, cur = last;
+      while (cur !== -1) { urut.push(cur + 1); var pc = par[s][cur]; s ^= (1 << cur); cur = pc; }
+      urut.push(0); urut.reverse();
+      total = best;
+    } else {
+      metode = 'Tetangga terdekat + 2-opt (perkiraan)';
+      var used = new Array(n).fill(false); used[0] = true; urut = [0];
+      for (i = 1; i < n; i++) {
+        var b = -1, bv = Infinity, from = urut[urut.length - 1];
+        for (j = 0; j < n; j++) if (!used[j] && D[from][j] < bv) { bv = D[from][j]; b = j; }
+        used[b] = true; urut.push(b);
+      }
+      var panjang = function (t) {
+        var s2 = 0; for (var a = 0; a < t.length - 1; a++) s2 += D[t[a]][t[a + 1]];
+        return kembali ? s2 + D[t[t.length - 1]][t[0]] : s2;
+      };
+      var improved = true;
+      while (improved) {
+        improved = false;
+        for (i = 1; i < n - 1; i++) for (j = i + 1; j < n; j++) {
+          var cand = urut.slice(0, i).concat(urut.slice(i, j + 1).reverse(), urut.slice(j + 1));
+          if (panjang(cand) + 1e-9 < panjang(urut)) { urut = cand; improved = true; }
+        }
+      }
+      total = panjang(urut);
+    }
+
+    // sambung jalur sebenarnya (lewat persimpangan) antar titik berurutan
+    var jalur = [titik[urut[0]]], seq = urut.slice();
+    if (kembali) seq.push(urut[0]);
+    for (i = 0; i < seq.length - 1; i++) {
+      var seg = M.paths[seq[i]][seq[i + 1]];
+      for (j = 1; j < seg.length; j++) jalur.push(seg[j]);
+    }
+    return { urut: urut, titik: titik, total: total, metode: metode, jalur: jalur, M: M };
+  }
+
+  var api = {
+    Graph: Graph, dijkstra: dijkstra, jalurTerpendek: jalurTerpendek, bfs: bfs, kruskal: kruskal,
+    komponen: komponen, derajat: derajat, eulerStatus: eulerStatus, matriksJarak: matriksJarak,
+    rutuKunjungan: rutuKunjungan
+  };
+  root.TMII_GRAPH = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* ==========================================================================
+   app.js — antarmuka Peta Jalan TMII
+   Bergantung pada TMII_DATA (data.js) dan TMII_GRAPH (graph.js).
+   Warna peta diatur lewat kelas CSS (lihat style.css) supaya ikut tema terang/gelap.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var DATA = window.TMII_DATA, GR = window.TMII_GRAPH;
+  var g = GR.Graph.fromData(DATA);
+  var KAT = DATA.KAT, META = DATA.meta;
+  var NS = 'http://www.w3.org/2000/svg';
+
+  var byId = {};
+  DATA.nodes.forEach(function (n) { byId[n.id] = n; });
+  var places = DATA.nodes.filter(function (n) { return n.kat !== 'simpang'; });
+
+  var state = {
+    me: null,            // {x, y, node, off, label}
+    distMe: null,        // hasil Dijkstra dari me.node
+    sel: null,           // id tempat terpilih
+    tab: 'jelajah',
+    filter: {},          // kat -> boolean
+    q: '', sort: 'jarak',
+    route: null,         // hasil rute di tab Rute
+    tour: [],            // daftar id tempat
+    tourRes: null,
+    mst: false,
+    trace: null, traceStep: -1,
+    view: { x: 0, y: 0, w: META.width, h: META.height }
+  };
+  Object.keys(KAT).forEach(function (k) { state.filter[k] = k !== 'simpang'; });
+
+  /* ---------- utilitas ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function h(tag, attrs, html) {
+    var e = document.createElement(tag);
+    for (var k in (attrs || {})) e.setAttribute(k, attrs[k]);
+    if (html !== undefined) e.innerHTML = html;
+    return e;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function fmtJarak(m) {
+    if (m < 1000) return Math.round(m) + ' m';
+    return (m / 1000).toFixed(2).replace('.', ',') + ' km';
+  }
+  function speed() { return +$('speed').value || META.speed; }
+  function fmtWaktu(m) {
+    var mnt = Math.max(1, Math.round(m / speed()));
+    if (mnt < 60) return mnt + ' menit';
+    return Math.floor(mnt / 60) + ' jam ' + (mnt % 60) + ' menit';
+  }
+  function arah(a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y, d = Math.atan2(dx, -dy) * 180 / Math.PI;
+    if (d < 0) d += 360;
+    return ['utara', 'timur laut', 'timur', 'tenggara', 'selatan', 'barat daya', 'barat', 'barat laut'][Math.round(d / 45) % 8];
+  }
+  function nama(id) {
+    var n = byId[id];
+    return n.kat === 'simpang' ? n.nama : n.nama;
+  }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+
+  /* ---------- posisi saya ---------- */
+  function snap(x, y) {
+    var best = null, bd = Infinity;
+    DATA.nodes.forEach(function (n) {
+      var d = Math.hypot(n.x - x, n.y - y);
+      if (d < bd) { bd = d; best = n; }
+    });
+    return { x: x, y: y, node: best.id, off: Math.round(bd * META.detour) };
+  }
+  function setMe(m) {
+    state.me = m;
+    state.distMe = GR.dijkstra(g, m.node).dist;
+    state.traceStep = -1; state.trace = null;
+    var n = byId[m.node];
+    $('meInfo').textContent = m.off > 0
+      ? 'Jalan terdekat: ' + n.nama + ', sekitar ' + m.off + ' m dari posisi saya.'
+      : 'Saya berada di ' + n.nama + '.';
+    $('meSelect').value = m.label || '';
+    renderAll();
+  }
+  function jarakDariMe(id) { return state.distMe[id] + state.me.off; }
+
+  /* ---------- peta SVG ---------- */
+  var svg = $('map');
+  var gLake, gRoad, gMst, gRoute, gVisit, gNode, gLbl, gMe;
+  var routeDur = 1;
+
+  function initMap() {
+    svg.innerHTML = '';
+    el('rect', { class: 'm-bg', x: -2000, y: -2000, width: META.width + 4000, height: META.height + 4000 }, svg);
+    var grid = el('g', {}, svg);
+    for (var x = 0; x <= META.width; x += 100) el('line', { class: 'm-grid', x1: x, y1: 0, x2: x, y2: META.height }, grid);
+    for (var y = 0; y <= META.height; y += 100) el('line', { class: 'm-grid', x1: 0, y1: y, x2: META.width, y2: y }, grid);
+    el('rect', { class: 'm-frame', x: 0, y: 0, width: META.width, height: META.height }, svg);
+
+    gLake = el('g', {}, svg); gRoad = el('g', {}, svg); gMst = el('g', {}, svg); gRoute = el('g', {}, svg);
+    gVisit = el('g', {}, svg); gNode = el('g', {}, svg); gLbl = el('g', {}, svg); gMe = el('g', {}, svg);
+
+    drawLake(); drawRoads(); drawNodes();
+    attachPanZoom(); applyView();
+  }
+
+  function drawLake() {
+    var d = 'M 640 600 C 640 520 720 480 800 485 C 880 440 980 470 1030 530 C 1090 560 1100 650 1050 700 ' +
+            'C 1010 770 930 790 860 770 C 790 800 700 770 665 710 C 640 680 640 640 640 600 Z';
+    el('path', { class: 'm-lake', d: d }, gLake);
+    ['M 700 600 q 30 -22 70 -6 q 18 14 -4 30 q -40 10 -66 -24 z',
+     'M 800 660 q 28 -14 60 4 q 10 18 -16 24 q -36 2 -44 -28 z',
+     'M 905 560 q 24 -14 50 2 q 4 20 -20 24 q -30 -4 -30 -26 z',
+     'M 960 640 q 22 -8 40 8 q -6 18 -30 14 q -14 -10 -10 -22 z'].forEach(function (p) {
+      el('path', { class: 'm-island', d: p }, gLake);
+    });
+    var t = el('text', { class: 'm-laketext', x: 850, y: 735, 'text-anchor': 'middle' }, gLake);
+    t.textContent = 'Danau Miniatur Nusantara';
+  }
+
+  /* Tiga jenis jalan dibedakan lewat lebar dan gaya garis:
+     utama = lebar + tepi gelap, biasa = sedang, setapak = putus-putus tipis. */
+  function drawRoads() {
+    gRoad.innerHTML = '';
+    g.edgeList.forEach(function (e) {
+      var a = byId[e.a], b = byId[e.b], c = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+      if (e.tipe === 's') {
+        el('line', Object.assign({ class: 'r-trail', 'stroke-width': 2.5 }, c), gRoad);
+      } else {
+        var w = e.tipe === 'u' ? 11 : 6;
+        el('line', Object.assign({ class: 'r-edge' + (e.tipe === 'u' ? ' main' : ''), 'stroke-width': w + 3 }, c), gRoad);
+        el('line', Object.assign({ class: 'r-fill', 'stroke-width': w }, c), gRoad);
+      }
+    });
+  }
+
+  function shapePath(kat, r) {
+    switch (kat) {
+      case 'museum': return 'M ' + (-r) + ' ' + (-r) + ' h ' + 2 * r + ' v ' + 2 * r + ' h ' + (-2 * r) + ' z';
+      case 'taman': return 'M 0 ' + (-r * 1.3) + ' L ' + (r * 1.3) + ' 0 L 0 ' + (r * 1.3) + ' L ' + (-r * 1.3) + ' 0 z';
+      case 'hiburan': return 'M 0 ' + (-r * 1.25) + ' L ' + (r * 1.2) + ' ' + (r * .9) + ' L ' + (-r * 1.2) + ' ' + (r * .9) + ' z';
+      default: return null;
+    }
+  }
+
+  function drawNodes() {
+    gNode.innerHTML = '';
+    DATA.nodes.forEach(function (n) {
+      var k = KAT[n.kat], grp = el('g', { class: 'node', transform: 'translate(' + n.x + ',' + n.y + ')', 'data-id': n.id }, gNode);
+      if (n.kat === 'simpang') {
+        el('circle', { class: 'm-junction', r: 3.5 }, grp);
+        grp.style.pointerEvents = 'none';
+        return;
+      }
+      grp.setAttribute('tabindex', '0'); grp.setAttribute('role', 'button'); grp.setAttribute('aria-label', n.nama);
+      el('circle', { class: 'hit', r: 20 }, grp);
+      if (n.kat === 'gerbang') {
+        el('rect', { class: 'shape m-gate', x: -15, y: -15, width: 30, height: 30, rx: 5 }, grp);
+        el('text', { class: 'm-gate-t', y: 4.5 }, grp).textContent = n.id;
+      } else if (n.kat === 'ibadah') {
+        el('circle', { class: 'm-ring', r: 10, stroke: k.warna }, grp);
+        el('circle', { class: 'shape m-dot', r: 5.5, fill: k.warna }, grp);
+      } else if (n.kat === 'anjungan') {
+        el('circle', { class: 'shape m-dot', r: 8.5, fill: k.warna }, grp);
+      } else {
+        el('path', { class: 'shape m-dot', d: shapePath(n.kat, 8), fill: k.warna }, grp);
+      }
+      grp.addEventListener('click', function (ev) { if (!dragMoved) { ev.stopPropagation(); pilih(n.id); } });
+      grp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pilih(n.id); } });
+      el('title', {}, grp).textContent = n.nama;
+    });
+  }
+
+  function scaleNow() { return svg.clientWidth / state.view.w; }
+
+  function drawLabels() {
+    gLbl.innerHTML = '';
+    var s = scaleNow(), show = {};
+    var fs = Math.max(10, 13 / s);
+    var zoomed = s > 0.95;
+    places.forEach(function (n) {
+      if (n.kat === 'gerbang') show[n.id] = true;
+      else if (zoomed) show[n.id] = state.filter[n.kat];
+    });
+    if (state.sel) show[state.sel] = true;
+    if (state.route && state.tab === 'rute') state.route.jalur.forEach(function (id) { if (byId[id].kat !== 'simpang') show[id] = true; });
+    if (state.tourRes && state.tab === 'tur') state.tourRes.titik.forEach(function (id) { show[id] = true; });
+    Object.keys(show).forEach(function (id) {
+      if (!show[id]) return;
+      var n = byId[id], isSel = id === state.sel;
+      var t = el('text', { x: n.x + (n.kat === 'gerbang' ? 22 : 13), y: n.y + 4.5, class: 'lbl' + (isSel ? ' sel' : ''), 'font-size': fs }, gLbl);
+      t.setAttribute('style', 'stroke-width:' + (4 / Math.max(s, .5)) + 'px');
+      t.textContent = n.kat === 'gerbang' ? n.nama.replace(/\s*\(.*\)/, '') : n.short;
+    });
+  }
+
+  function drawNodeState() {
+    gNode.querySelectorAll('.node').forEach(function (g2) {
+      var id = g2.getAttribute('data-id');
+      if (byId[id].kat === 'simpang') return;
+      var on = id === state.sel;
+      g2.classList.toggle('sel', on);
+      g2.querySelectorAll('.sel-pulse').forEach(function (p) { p.remove(); });
+      if (on) el('circle', { class: 'sel-pulse', r: 11 }, g2);
+      g2.style.opacity = state.filter[byId[id].kat] || on ? 1 : .15;
+    });
+  }
+
+  /* Rute: garis tebal berwarna tosca dengan tepi putih, panah arah tiap ruas, dan penanda A / B. */
+  function gambarJalur(path, extra) {
+    var pts = [];
+    if (extra) pts.push([extra.x, extra.y]);
+    path.forEach(function (id) { pts.push([byId[id].x, byId[id].y]); });
+    var str = pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ');
+    var cas = el('polyline', { class: 'm-route-casing', points: str, 'stroke-width': 13 }, gRoute);
+    var rt = el('polyline', { class: 'm-route', points: str, 'stroke-width': 6 }, gRoute);
+    var total = rt.getTotalLength() || 1;
+    routeDur = Math.min(2.4, Math.max(.7, total / 1300));
+    [cas, rt].forEach(function (p) {
+      p.classList.add('draw'); p.style.setProperty('--len', total); p.style.setProperty('--dur', routeDur + 's');
+    });
+    var acc = 0;
+    for (var i = 0; i < pts.length - 1; i++) {
+      var a = pts[i], b = pts[i + 1], seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (seg >= 55) {
+        var ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+        var ar = el('path', { class: 'm-arrow', d: 'M -6 -6 L 7 0 L -6 6 z', transform: 'translate(' + (a[0] + b[0]) / 2 + ',' + (a[1] + b[1]) / 2 + ') rotate(' + ang + ')' }, gRoute);
+        ar.style.animationDelay = (routeDur * (acc + seg / 2) / total) + 's';
+      }
+      acc += seg;
+    }
+  }
+  function badge(x, y, teks, cls, delay) {
+    var c = el('g', { transform: 'translate(' + x + ',' + (y - 27) + ')' }, gRoute);
+    var p = el('g', { class: 'pop' }, c);
+    p.style.animationDelay = (delay || 0) + 's';
+    el('circle', { class: 'm-badge ' + (cls || ''), r: 12 }, p);
+    el('text', { class: 'm-badge-t', y: 4.5 }, p).textContent = teks;
+  }
+
+  function drawRoute() {
+    gRoute.innerHTML = '';
+    if (state.tab === 'tur' && state.tourRes) {
+      var r = state.tourRes;
+      gambarJalur(r.jalur, state.me.off > 0 ? state.me : null);
+      r.titik.forEach(function (id, i) {
+        var pos = r.urut.indexOf(i);
+        if (pos < 0) return;
+        var n = byId[id];
+        badge(n.x, n.y, i === 0 ? 'S' : String(pos), i === 0 ? 'start' : '', i === 0 ? 0 : routeDur * pos / r.urut.length);
+      });
+    } else if (state.route && state.tab === 'rute') {
+      var q = state.route, fm = q.fromMe && state.me.off > 0;
+      if (fm) el('line', { class: 'm-route-link', x1: state.me.x, y1: state.me.y, x2: byId[q.jalur[0]].x, y2: byId[q.jalur[0]].y, 'stroke-width': 4 }, gRoute);
+      gambarJalur(q.jalur, null);
+      var a = byId[q.jalur[0]], z = byId[q.jalur[q.jalur.length - 1]];
+      if (!q.fromMe) badge(a.x, a.y, 'A', 'start', 0);
+      badge(z.x, z.y, 'B', '', routeDur);
+    }
+  }
+
+  function drawMe() {
+    gMe.innerHTML = '';
+    if (!state.me) return;
+    var m = state.me, grp = el('g', { transform: 'translate(' + m.x + ',' + m.y + ')' }, gMe);
+    grp.style.pointerEvents = 'none';
+    var s = Math.max(.8, 1 / Math.max(scaleNow(), .5) * .75);
+    el('circle', { class: 'm-me-ring', r: 18 * s }, grp);
+    // pin berbentuk tetesan; ujung bawah tepat di titik posisi
+    var pinWrap = el('g', { transform: 'scale(' + s + ')' }, grp);
+    var pin = el('g', { class: 'm-me-body' }, pinWrap);
+    el('path', { class: 'm-me-pin', d: 'M 0 0 C -4 -9 -11 -14 -11 -22 A 11 11 0 1 1 11 -22 C 11 -14 4 -9 0 0 z' }, pin);
+    el('circle', { class: 'm-me-dot', cy: -22, r: 4.2 }, pin);
+    var t = el('text', { class: 'lbl me', x: 0, y: -(46 * s), 'text-anchor': 'middle', 'font-size': Math.max(11, 13 / scaleNow()) }, grp);
+    t.textContent = 'Posisi saya';
+  }
+
+  /* ---------- keterangan peta (legenda) ---------- */
+  function lineSample(cls, w, extraAttrs) {
+    var s = document.createElementNS(NS, 'svg'); s.setAttribute('width', 30); s.setAttribute('height', 14); s.setAttribute('viewBox', '0 0 30 14');
+    if (cls === 'road') {
+      el('line', { class: 'r-edge' + (w === 11 ? ' main' : ''), x1: 3, y1: 7, x2: 27, y2: 7, 'stroke-width': (w === 11 ? 9 : 6) + 2 }, s);
+      el('line', { class: 'r-fill', x1: 3, y1: 7, x2: 27, y2: 7, 'stroke-width': w === 11 ? 9 : 6 }, s);
+    } else if (cls === 'trail') {
+      el('line', { class: 'r-trail', x1: 2, y1: 7, x2: 28, y2: 7, 'stroke-width': 2.5 }, s);
+    } else if (cls === 'route') {
+      el('line', { class: 'm-route-casing', x1: 2, y1: 7, x2: 28, y2: 7, 'stroke-width': 11 }, s);
+      el('line', { class: 'm-route', x1: 2, y1: 7, x2: 28, y2: 7, 'stroke-width': 5 }, s);
+      el('path', { class: 'm-arrow', d: 'M -5 -5 L 6 0 L -5 5 z', transform: 'translate(15,7)' }, s);
+    } else if (cls === 'mst') {
+      el('line', { class: 'm-mst', x1: 3, y1: 7, x2: 27, y2: 7, 'stroke-width': 5 }, s);
+    }
+    return s;
+  }
+  function symSample(kat) {
+    var s = document.createElementNS(NS, 'svg'); s.setAttribute('width', 30); s.setAttribute('height', 16); s.setAttribute('viewBox', '-15 -8 30 16');
+    var k = KAT[kat];
+    if (kat === 'anjungan') el('circle', { class: 'm-dot', r: 6.5, fill: k.warna, 'stroke-width': 1.5 }, s);
+    else if (kat === 'ibadah') { el('circle', { class: 'm-ring', r: 7.5, stroke: k.warna, 'stroke-width': 1.5 }, s); el('circle', { class: 'm-dot', r: 3.8, fill: k.warna, 'stroke-width': 1 }, s); }
+    else if (kat === 'gerbang') el('rect', { x: -7, y: -7, width: 14, height: 14, rx: 3, fill: 'var(--text)' }, s);
+    else el('path', { class: 'm-dot', d: shapePath(kat, 5.5), fill: k.warna, 'stroke-width': 1.5 }, s);
+    return s;
+  }
+  function renderLegend() {
+    var box = $('legendBody'); box.innerHTML = '';
+    function head(t) { box.appendChild(h('h4', {}, t)); }
+    function item(node, text) { var d = h('div', { class: 'it' }); d.appendChild(node); d.appendChild(document.createTextNode(text)); box.appendChild(d); }
+    head('Tempat');
+    [['gerbang', 'Gerbang'], ['anjungan', 'Anjungan daerah'], ['museum', 'Museum'], ['taman', 'Taman & fauna'], ['hiburan', 'Hiburan & budaya'], ['ibadah', 'Rumah ibadah']]
+      .forEach(function (it) { item(symSample(it[0]), it[1]); });
+    head('Jalan');
+    item(lineSample('road', 11), 'Jalan utama');
+    item(lineSample('road', 6), 'Jalan biasa');
+    item(lineSample('trail'), 'Jalan setapak');
+    head('Lainnya');
+    var pin = document.createElementNS(NS, 'svg'); pin.setAttribute('width', 30); pin.setAttribute('height', 18); pin.setAttribute('viewBox', '-15 -22 30 24');
+    el('path', { class: 'm-me-pin', d: 'M 0 0 C -4 -9 -11 -14 -11 -22 A 11 11 0 1 1 11 -22 C 11 -14 4 -9 0 0 z', transform: 'scale(.8)' }, pin);
+    el('circle', { class: 'm-me-dot', cy: -17.6, r: 3.4 }, pin);
+    item(pin, 'Posisi saya');
+    var rt = (state.tab === 'rute' && state.route) || (state.tab === 'tur' && state.tourRes);
+    if (rt) item(lineSample('route'), 'Rute terpilih (panah = arah jalan)');
+  }
+
+  /* ---------- pan & zoom ---------- */
+  var dragMoved = false;
+  function applyView() {
+    var v = state.view, W = svg.clientWidth || 1, H = svg.clientHeight || 1;
+    var ratio = W / H, vr = v.w / v.h;
+    if (vr > ratio) { var nh = v.w / ratio; v.y -= (nh - v.h) / 2; v.h = nh; }
+    else { var nw = v.h * ratio; v.x -= (nw - v.w) / 2; v.w = nw; }
+    svg.setAttribute('viewBox', [v.x, v.y, v.w, v.h].join(' '));
+    drawLabels(); drawMe();
+  }
+  function resetView() {
+    var portrait = (svg.clientWidth || 1) < (svg.clientHeight || 1) * 1.1;
+    if (portrait) state.view = { x: 780 - 560, y: 640 - 560 * 1.4, w: 1120, h: 1120 * 1.4 };
+    else state.view = { x: -40, y: 60, w: META.width - 20, h: META.height - 120 };
+    applyView();
+  }
+  function zoomAt(f, cx, cy) {
+    var v = state.view;
+    var nw = Math.min(META.width * 1.3, Math.max(260, v.w * f)), k = nw / v.w;
+    v.x = cx - (cx - v.x) * k; v.y = cy - (cy - v.y) * k; v.w = nw; v.h = v.h * k;
+    applyView();
+  }
+  function svgPoint(ev) {
+    var r = svg.getBoundingClientRect(), v = state.view;
+    return { x: v.x + (ev.clientX - r.left) / r.width * v.w, y: v.y + (ev.clientY - r.top) / r.height * v.h };
+  }
+  function attachPanZoom() {
+    // Peta sengaja tidak bisa digeser atau di-zoom dengan gesekan jari, scroll, atau cubit.
+    // Gerak halaman tidak boleh menggeser peta; zoom hanya lewat tombol +, -, dan tampilan awal.
+    $('zin').onclick = function () { var v = state.view; zoomAt(1 / 1.3, v.x + v.w / 2, v.y + v.h / 2); };
+    $('zout').onclick = function () { var v = state.view; zoomAt(1.3, v.x + v.w / 2, v.y + v.h / 2); };
+    $('zreset').onclick = resetView;
+    window.addEventListener('resize', applyView);
+  }
+  function focusOn(ids, minW) {
+    var xs = ids.map(function (i) { return byId[i].x; }), ys = ids.map(function (i) { return byId[i].y; });
+    if (state.me) { xs.push(state.me.x); ys.push(state.me.y); }
+    var x0 = Math.min.apply(0, xs), x1 = Math.max.apply(0, xs), y0 = Math.min.apply(0, ys), y1 = Math.max.apply(0, ys);
+    var pad = 140, w = Math.max(minW || 520, x1 - x0 + pad * 2), hh = Math.max(380, y1 - y0 + pad * 2);
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, ratio = (svg.clientWidth || 1) / (svg.clientHeight || 1);
+    if (w / hh < ratio) w = hh * ratio; else hh = w / ratio;
+    state.view = { x: cx - w / 2, y: cy - hh / 2, w: w, h: hh };
+    applyView();
+  }
+
+  /* ---------- kartu tempat ---------- */
+  function pilih(id) {
+    state.sel = id;
+    renderCard(); drawNodeState(); drawLabels(); markList();
+    var v = state.view, n = byId[id];
+    if (n.x < v.x + 60 || n.x > v.x + v.w - 60 || n.y < v.y + 60 || n.y > v.y + v.h - 200) focusOn([id], 640);
+  }
+  function renderCard() {
+    var c = $('card');
+    if (!state.sel) { c.hidden = true; return; }
+    var n = byId[state.sel], d = jarakDariMe(n.id), sudah = state.tour.indexOf(n.id) >= 0;
+    c.hidden = false;
+    c.innerHTML =
+      '<button class="x" aria-label="Tutup">&times;</button>' +
+      '<h2>' + esc(n.nama) + '</h2>' +
+      '<div class="meta">' + KAT[n.kat].label + (n.zona ? ' &middot; ' + esc(n.zona) : '') + '</div>' +
+      '<div class="dist">' + fmtJarak(d) + ' <small>dari posisi saya &middot; jalan kaki &plusmn; ' + fmtWaktu(d) + '</small></div>' +
+      '<p>' + esc(n.desc) + '</p>' +
+      (n.catatan ? '<div class="note">' + esc(n.catatan) + '</div>' : '') +
+      '<div class="row"><button class="btn small" data-a="rute">Rute ke sini</button>' +
+      '<button class="btn small ghost" data-a="tur">' + (sudah ? 'Sudah di tur' : 'Tambah ke tur') + '</button>' +
+      '<button class="btn small ghost" data-a="saya">Saya di sini</button></div>';
+    c.querySelector('.x').onclick = function () { state.sel = null; renderCard(); drawNodeState(); drawLabels(); markList(); };
+    c.querySelector('[data-a="rute"]').onclick = function () { $('rFrom').value = 'me'; $('rTo').value = n.id; gotoTab('rute'); hitungRute(); };
+    c.querySelector('[data-a="tur"]').onclick = function () { tambahTur(n.id); renderCard(); };
+    c.querySelector('[data-a="saya"]').onclick = function () { setMe({ x: n.x, y: n.y, node: n.id, off: 0, label: n.kat === 'gerbang' || n.kat !== 'simpang' ? n.id : '' }); };
+  }
+
+  /* ---------- tab Jelajah ---------- */
+  function renderChips() {
+    var box = $('chips'); box.innerHTML = '';
+    Object.keys(KAT).forEach(function (k) {
+      if (k === 'simpang') return;
+      var b = h('button', { type: 'button', class: 'chip', 'aria-pressed': state.filter[k] }, '<i style="background:' + KAT[k].warna + '"></i>' + KAT[k].label);
+      b.onclick = function () { state.filter[k] = !state.filter[k]; renderChips(); renderList(); drawNodeState(); drawLabels(); };
+      box.appendChild(b);
+    });
+  }
+  function visiblePlaces() {
+    var q = state.q.trim().toLowerCase();
+    return places.filter(function (n) {
+      if (!state.filter[n.kat]) return false;
+      if (!q) return true;
+      return (n.nama + ' ' + n.zona + ' ' + KAT[n.kat].label + ' ' + n.desc).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function renderList() {
+    var ul = $('list'); ul.innerHTML = '';
+    var arr = visiblePlaces();
+    $('count').textContent = arr.length + ' tempat';
+    if (state.sort === 'jarak') arr.sort(function (a, b) { return jarakDariMe(a.id) - jarakDariMe(b.id); });
+    else if (state.sort === 'nama') arr.sort(function (a, b) { return a.nama.localeCompare(b.nama, 'id'); });
+    else arr.sort(function (a, b) { return (a.zona || '').localeCompare(b.zona || '', 'id') || a.nama.localeCompare(b.nama, 'id'); });
+    var lastZ = null;
+    if (!arr.length) { ul.appendChild(h('li', { style: 'padding:14px 4px;color:var(--muted)' }, 'Tidak ada tempat yang cocok. Coba kata kunci lain atau nyalakan lagi filter kategorinya.')); return; }
+    arr.forEach(function (n) {
+      if (state.sort === 'zona' && n.zona !== lastZ) { lastZ = n.zona; ul.appendChild(h('li', { class: 'grp' }, esc(n.zona || 'Lainnya'))); }
+      var li = h('li'), d = jarakDariMe(n.id);
+      var b = h('button', { type: 'button', class: 'item' + (n.id === state.sel ? ' on' : ''), 'data-id': n.id },
+        '<span class="dot ' + n.kat + '" style="background:' + KAT[n.kat].warna + ';color:' + KAT[n.kat].warna + '"></span>' +
+        '<span class="nm">' + esc(n.nama) + '<span class="zn">' + KAT[n.kat].label + (n.zona ? ' &middot; ' + esc(n.zona) : '') + '</span></span>' +
+        '<span class="jr">' + fmtJarak(d) + '<small>' + fmtWaktu(d) + '</small></span>');
+      b.onclick = function () { pilih(n.id); };
+      li.appendChild(b); ul.appendChild(li);
+    });
+  }
+  function markList() {
+    $('list').querySelectorAll('.item').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-id') === state.sel); });
+  }
+
+  /* ---------- select helper ---------- */
+  function fillSelect(sel, withMe, keep, placeholder) {
+    var cur = keep ? sel.value : null;
+    sel.innerHTML = '';
+    if (placeholder) sel.appendChild(h('option', { value: '' }, placeholder));
+    if (withMe) sel.appendChild(h('option', { value: 'me' }, 'Posisi saya'));
+    ['gerbang', 'anjungan', 'museum', 'taman', 'hiburan', 'ibadah'].forEach(function (k) {
+      var og = h('optgroup', { label: KAT[k].label });
+      places.filter(function (n) { return n.kat === k; })
+        .sort(function (a, b) { return a.nama.localeCompare(b.nama, 'id'); })
+        .forEach(function (n) { og.appendChild(h('option', { value: n.id }, esc(n.nama))); });
+      sel.appendChild(og);
+    });
+    if (cur !== null && sel.querySelector('option[value="' + cur + '"]')) sel.value = cur;
+  }
+
+  /* ---------- tab Rute ---------- */
+  function titikAsal(v) {
+    if (v === 'me') return { node: state.me.node, off: state.me.off, nama: 'posisi saya', fromMe: true };
+    return { node: v, off: 0, nama: byId[v].nama, fromMe: false };
+  }
+  function keyRoute(text) {
+    return '<div class="key"><svg width="34" height="14" viewBox="0 0 34 14"><line class="m-route-casing" x1="2" y1="7" x2="32" y2="7" stroke-width="11"/><line class="m-route" x1="2" y1="7" x2="32" y2="7" stroke-width="5"/><path class="m-arrow" d="M -5 -5 L 6 0 L -5 5 z" transform="translate(17,7)"/></svg><span>' + text + '</span></div>';
+  }
+
+  /* Petunjuk arah diringkas: persimpangan di tengah tidak dijadikan langkah sendiri,
+     cukup disebut sebagai "lewat ..." di bawah langkah menuju tempat berikutnya. */
+  function langkahRute(a, jalur) {
+    var html = '<ol class="steps"><li class="place">Mulai dari ' + esc(a.nama) + '</li>';
+    var cum = a.off, seg = 0, via = [], from = byId[jalur[0]];
+    if (a.off > 0) html += '<li>Jalan ke jalan terdekat (' + esc(nama(a.node)) + ') <span class="d">&plusmn;' + a.off + ' m</span></li>';
+    for (var i = 0; i < jalur.length - 1; i++) {
+      var v = jalur[i + 1], w = g.bobot(jalur[i], v); seg += w; cum += w;
+      if (byId[v].kat === 'simpang' && i < jalur.length - 2) { via.push(byId[v].nama.replace(/^Simpang\s+/, '')); continue; }
+      var isLast = i === jalur.length - 2;
+      html += '<li class="place">' + (isLast ? 'Sampai di ' : 'Menuju ') + esc(nama(v)) +
+        '<span class="d">ke arah ' + arah(from, byId[v]) + ' &middot; ' + seg + ' m &middot; total ' + fmtJarak(cum) +
+        (via.length ? '<br>melewati simpang ' + esc(via.join(', ')) : '') + '</span></li>';
+      seg = 0; via = []; from = byId[v];
+    }
+    return html + '</ol>';
+  }
+
+  function hitungRute() {
+    $('rSwap').hidden = $('rFrom').value === 'me';
+    var a = titikAsal($('rFrom').value), to = $('rTo').value, out = $('rOut');
+    state.trace = null; state.traceStep = -1;
+    if (!to) { out.innerHTML = '<p class="lead">Pilih tujuannya dulu.</p>'; state.route = null; renderMapOverlays(); return; }
+    if (a.node === to && a.off === 0) { out.innerHTML = '<p class="lead">Asal dan tujuannya sama, sudah sampai.</p>'; state.route = null; renderMapOverlays(); return; }
+    var r = GR.jalurTerpendek(g, a.node, to);
+    if (!r) { out.innerHTML = '<p class="warn">Tidak ada jalur yang menghubungkan keduanya.</p>'; state.route = null; return; }
+    state.route = { jalur: r.jalur, jarak: r.jarak + a.off, fromMe: a.fromMe };
+    var total = r.jarak + a.off;
+
+    var html = '<div class="big"><div class="n">' + fmtJarak(total) + ' <small>&plusmn; ' + fmtWaktu(total) + ' jalan kaki</small></div>' +
+      '<div class="sub">dari ' + esc(a.nama) + ' ke ' + esc(byId[to].nama) + '</div></div>' +
+      keyRoute('Garis tosca di peta adalah rute ini. Panah menunjukkan arah jalan' + (a.fromMe ? '.' : '; A = mulai, B = tujuan.')) +
+      '<h3>Petunjuk arah</h3>' + langkahRute(a, r.jalur);
+
+    out.innerHTML = html;
+    renderMapOverlays();
+    focusOn(r.jalur, 560);
+  }
+
+  /* ---------- tab Tur ---------- */
+  function tambahTur(id) {
+    if (state.tour.indexOf(id) >= 0) return;
+    if (state.tour.length >= 14) { $('tOut').innerHTML = '<p class="warn">Maksimal 14 tempat per tur supaya perhitungannya tetap cepat.</p>'; return; }
+    state.tour.push(id); state.tourRes = null; renderTour(); renderMapOverlays();
+  }
+  function renderTour() {
+    var ul = $('tList'); ul.innerHTML = '';
+    ul.appendChild(h('li', { class: 'me' }, '<span>Mulai &middot; ' + esc(byId[state.me.node].nama) + (state.me.off ? ' (dekat sini)' : '') + '</span>'));
+    state.tour.forEach(function (id, i) {
+      var li = h('li', {}, '<span>' + esc(byId[id].nama) + '</span>');
+      var b = h('button', { type: 'button', 'aria-label': 'Hapus ' + byId[id].nama }, '&times;');
+      b.onclick = function () { state.tour.splice(i, 1); state.tourRes = null; $('tOut').innerHTML = ''; renderTour(); renderMapOverlays(); if (state.sel) renderCard(); };
+      li.appendChild(b); ul.appendChild(li);
+    });
+    $('tGo').disabled = state.tour.length < 1;
+  }
+  function susunTur() {
+    if (!state.tour.length) return;
+    var back = $('tBack').checked, off = state.me.off;
+    var titik = [state.me.node].concat(state.tour);
+    var t0 = performance.now();
+    var res = GR.rutuKunjungan(g, titik, back);
+    var ms = Math.round(performance.now() - t0);
+    var naif = 0, i;
+    for (i = 0; i < titik.length - 1; i++) naif += res.M.D[i][i + 1];
+    if (back) naif += res.M.D[titik.length - 1][0];
+    var tot = res.total + off * (back ? 2 : 1), naifT = naif + off * (back ? 2 : 1);
+    state.tourRes = res;
+
+    var html = '<div class="big"><div class="n">' + fmtJarak(tot) + ' <small>&plusmn; ' + fmtWaktu(tot) + '</small></div>' +
+      '<div class="sub">' + state.tour.length + ' tempat singgah</div></div>' +
+      keyRoute('Garis tosca di peta adalah urutan kunjungan. S = mulai, angka = urutan singgah.');
+    if (naifT > tot) html += '<p class="hint">Kalau dikunjungi sesuai urutan pilihan: ' + fmtJarak(naifT) + '. Urutan ini menghemat <b>' + fmtJarak(naifT - tot) + '</b> (' + Math.round((naifT - tot) / naifT * 100) + '%).</p>';
+    else html += '<p class="hint">Urutan pilihan saya ternyata sudah yang paling hemat.</p>';
+
+    html += '<h3>Urutan kunjungan</h3><ol class="steps"><li class="place">S. ' + esc(byId[state.me.node].nama) + '</li>';
+    for (i = 1; i < res.urut.length; i++) {
+      var a = res.urut[i - 1], b = res.urut[i];
+      html += '<li class="place">' + i + '. ' + esc(byId[titik[b]].nama) + '<span class="d">+' + fmtJarak(res.M.D[a][b]) + ' dari titik sebelumnya</span></li>';
+    }
+    if (back) html += '<li class="place">Kembali ke awal<span class="d">+' + fmtJarak(res.M.D[res.urut[res.urut.length - 1]][0]) + '</span></li>';
+    html += '</ol>';
+
+    $('tOut').innerHTML = html;
+    renderMapOverlays();
+    focusOn(res.jalur, 700);
+  }
+
+  /* ---------- tab & render ---------- */
+  function gotoTab(t) {
+    state.tab = t;
+    ['jelajah', 'rute', 'tur'].forEach(function (k) {
+      $('t-' + k).setAttribute('aria-selected', k === t);
+      $('p-' + k).hidden = k !== t;
+    });
+    if (t === 'tur') renderTour();
+    renderMapOverlays();
+  }
+  function renderMapOverlays() { drawRoute(); drawLabels(); drawNodeState(); renderLegend(); }
+  function renderAll() {
+    renderList(); renderCard(); renderTour(); renderMapOverlays(); drawMe();
+    fillSelect($('rFrom'), true, true);
+    if (state.route && state.tab === 'rute') hitungRute();
+    if (state.tourRes) { state.tourRes = null; $('tOut').innerHTML = ''; renderMapOverlays(); }
+  }
+
+  /* ---------- inisialisasi ---------- */
+  function init() {
+    initMap(); renderChips();
+    fillSelect($('meSelect'), false, false, '— pilih tempat terdekat —');
+    fillSelect($('rFrom'), true, false);
+    fillSelect($('rTo'), false, false, '— pilih tujuan —');
+    fillSelect($('tAdd'), false, false, '+ pilih tempat untuk ditambah');
+
+    ['jelajah', 'rute', 'tur'].forEach(function (k) { $('t-' + k).onclick = function () { gotoTab(k); }; });
+    $('meSelect').onchange = function () {
+      if (!this.value) return;
+      var n = byId[this.value]; setMe({ x: n.x, y: n.y, node: n.id, off: 0, label: n.id });
+      if (state.tab === 'jelajah') focusOn([n.id], 760);
+    };
+    $('q').oninput = function () { state.q = this.value; renderList(); };
+    $('sort').onchange = function () { state.sort = this.value; renderList(); };
+    $('rFrom').onchange = hitungRute; $('rTo').onchange = hitungRute;
+    $('speed').onchange = function () { renderList(); renderCard(); if (state.route) hitungRute(); if (state.tourRes) susunTur(); };
+    $('rSwap').onclick = function () {
+      var f = $('rFrom').value, t = $('rTo').value;
+      if (f === 'me' || !t) return;
+      $('rFrom').value = t; $('rTo').value = f; hitungRute();
+    };
+    $('tAdd').onchange = function () { if (this.value) { tambahTur(this.value); this.value = ''; } };
+    $('tGo').onclick = susunTur;
+    $('tClear').onclick = function () { state.tour = []; state.tourRes = null; $('tOut').innerHTML = ''; renderTour(); renderMapOverlays(); };
+
+    // keterangan peta: ringkas di layar kecil, ingat pilihan pengguna
+    var lb = $('legendBtn'), lbody = $('legendBody');
+    var buka = store('tmii-legend');
+    var open = buka === null ? window.innerWidth > 900 : buka === '1';
+    function setLegend(o) { lbody.hidden = !o; lb.setAttribute('aria-expanded', o); }
+    setLegend(open);
+    lb.onclick = function () { open = lbody.hidden; setLegend(open); store('tmii-legend', open ? '1' : '0'); };
+    var how = $('howto');
+    if (store('tmii-howto') === '0') how.removeAttribute('open');
+    how.addEventListener('toggle', function () { store('tmii-howto', how.open ? '1' : '0'); });
+
+    var p1 = byId.P1;
+    setMe({ x: p1.x, y: p1.y, node: 'P1', off: 0, label: 'P1' });
+    resetView();
+  }
+  init();
+})();
+
+</script>
+<script>
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', function () {
+    try { navigator.serviceWorker.register('sw.js'); } catch (e) {}
+  });
+}
+</script>
+</body>
+</html>
